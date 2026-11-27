@@ -1,0 +1,4 @@
+split,n_days,start_date,end_date,row_start,row_end
+train,512,2011-01-01,2012-05-26,0,511
+validation,110,2012-05-27,2012-09-13,512,621
+test,109,2012-09-14,2012-12-31,622,730

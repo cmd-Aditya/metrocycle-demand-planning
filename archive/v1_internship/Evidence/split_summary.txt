@@ -1,0 +1,7 @@
+
+CHRONOLOGICAL SPLIT SUMMARY
+---------------------------
+Total Days  : 731
+Train (70%) : 512 days | 2011-01-01 to 2012-05-26
+Val   (15%) : 110 days | 2012-05-27 to 2012-09-13
+Test  (15%) : 109 days | 2012-09-14 to 2012-12-31

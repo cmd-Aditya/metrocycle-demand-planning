@@ -1,0 +1,18 @@
+column,inferred_dtype,corrected_dtype,status,reason
+instant,int64,DROPPED,FIX — dropped (identifier / leakage risk),Row index — not a predictor
+dteday,str,datetime64[us],FIX — parsed to datetime,Required for time-series ops
+season,int64,category,FIX — nominal/binary categorical,"Codes, not magnitudes"
+yr,int64,category,FIX — nominal/binary categorical,"Codes, not magnitudes"
+mnth,int64,category,FIX — nominal/binary categorical,"Codes, not magnitudes"
+hr,int64,category (ordered=True),FIX — ordinal category,0–23 hour codes
+holiday,int64,category,FIX — nominal/binary categorical,"Codes, not magnitudes"
+weekday,int64,category,FIX — nominal/binary categorical,"Codes, not magnitudes"
+workingday,int64,category,FIX — nominal/binary categorical,"Codes, not magnitudes"
+weathersit,int64,category (ordered=True),FIX — ordinal category,1=clear … 4=severe; order preserved
+temp,float64,float64,OK — continuous,Normalized float
+atemp,float64,float64,OK — continuous,Normalized float
+hum,float64,float64,OK — continuous,Normalized float
+windspeed,float64,float64,OK — continuous,Normalized float
+casual,int64,int64,OK — count / target,Non-negative integer
+registered,int64,int64,OK — count / target,Non-negative integer
+cnt,int64,int64,OK — count / target,Non-negative integer
