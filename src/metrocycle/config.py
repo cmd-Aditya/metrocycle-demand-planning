@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -13,14 +13,17 @@ import yaml
 
 __all__ = [
     "DataContractConfig",
+    "HistGradientBoostingConfig",
+    "ModelsConfig",
     "PathsConfig",
     "PipelineConfig",
+    "RidgeConfig",
     "SplitConfig",
     "find_project_root",
     "load_config",
 ]
 
-_REQUIRED_SECTIONS = ("paths", "data", "split")
+_REQUIRED_SECTIONS = ("paths", "data", "split", "models")
 _REQUIRED_PATHS_KEYS = ("raw_day_csv",)
 _REQUIRED_DATA_KEYS = (
     "date_column",
@@ -38,12 +41,69 @@ _REQUIRED_SPLIT_KEYS = (
     "test_ratio",
     "rounding_strategy",
 )
+_REQUIRED_MODELS_KEYS = (
+    "random_state",
+    "calendar_features",
+    "lag_steps",
+    "ridge",
+    "hist_gradient_boosting",
+)
+_REQUIRED_RIDGE_KEYS = ("alpha",)
+_REQUIRED_HGB_KEYS = (
+    "max_iter",
+    "learning_rate",
+    "max_depth",
+    "min_samples_leaf",
+    "l2_regularization",
+)
 
 
 def _validate_non_empty_str(value: object, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{field_name} must be a non-empty string, got {value!r}")
     return value
+
+
+def _validate_int(
+    value: object,
+    field_name: str,
+    *,
+    min_value: int | None = None,
+    max_value: int | None = None,
+) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(
+            f"{field_name} must be an integer (not bool), "
+            f"got {type(value).__name__}: {value!r}"
+        )
+    if min_value is not None and value < min_value:
+        raise ValueError(f"{field_name} must be >= {min_value}, got {value!r}")
+    if max_value is not None and value > max_value:
+        raise ValueError(f"{field_name} must be <= {max_value}, got {value!r}")
+    return value
+
+
+def _validate_finite_float(
+    value: object,
+    field_name: str,
+    *,
+    min_value: float | None = None,
+    strict_min: bool = False,
+) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(
+            f"{field_name} must be a finite number, "
+            f"got {type(value).__name__}: {value!r}"
+        )
+    num = float(value)
+    if not math.isfinite(num):
+        raise ValueError(f"{field_name} must be finite, got {value!r}")
+    if min_value is not None:
+        if strict_min and num <= min_value:
+            raise ValueError(f"{field_name} must be > {min_value}, got {num!r}")
+        if not strict_min and num < min_value:
+            raise ValueError(f"{field_name} must be >= {min_value}, got {num!r}")
+    return num
 
 
 def _find_duplicates(values: Iterable[Any]) -> list[Any]:
@@ -57,18 +117,21 @@ def _find_duplicates(values: Iterable[Any]) -> list[Any]:
     return sorted(duplicates)
 
 
-def _normalize_str_tuple(
+def _normalize_unique_tuple(
     values: object,
     field_name: str,
+    item_validator: Callable[[object, str], Any],
     *,
+    type_label: str,
     allow_empty: bool = False,
-) -> tuple[str, ...]:
+) -> tuple[Any, ...]:
     if not isinstance(values, (tuple, list)):
         raise ValueError(
-            f"{field_name} must be a sequence of strings, got {type(values).__name__}"
+            f"{field_name} must be a sequence of {type_label}, "
+            f"got {type(values).__name__}"
         )
     normalized = tuple(
-        _validate_non_empty_str(item, f"{field_name}[{idx}]")
+        item_validator(item, f"{field_name}[{idx}]")
         for idx, item in enumerate(values)
     )
     if not allow_empty and not normalized:
@@ -79,6 +142,34 @@ def _normalize_str_tuple(
             f"{field_name} must not contain duplicate value(s): {duplicates}"
         )
     return normalized
+
+
+def _normalize_str_tuple(
+    values: object,
+    field_name: str,
+    *,
+    allow_empty: bool = False,
+) -> tuple[str, ...]:
+    return _normalize_unique_tuple(
+        values,
+        field_name,
+        _validate_non_empty_str,
+        type_label="strings",
+        allow_empty=allow_empty,
+    )
+
+
+def _normalize_positive_int_tuple(
+    values: object,
+    field_name: str,
+) -> tuple[int, ...]:
+    return _normalize_unique_tuple(
+        values,
+        field_name,
+        lambda item, label: _validate_int(item, label, min_value=1),
+        type_label="positive integers",
+        allow_empty=False,
+    )
 
 
 def _normalize_domain_mapping(
@@ -298,12 +389,137 @@ class SplitConfig:
 
 
 @dataclass(frozen=True)
+class RidgeConfig:
+    """Hyperparameters for the Ridge regression forecasting model."""
+
+    alpha: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "alpha",
+            _validate_finite_float(
+                self.alpha,
+                "models.ridge.alpha",
+                min_value=0.0,
+                strict_min=True,
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class HistGradientBoostingConfig:
+    """Hyperparameters for the HistGradientBoostingRegressor model."""
+
+    max_iter: int
+    learning_rate: float
+    max_depth: int | None
+    min_samples_leaf: int
+    l2_regularization: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "max_iter",
+            _validate_int(
+                self.max_iter,
+                "models.hist_gradient_boosting.max_iter",
+                min_value=1,
+            ),
+        )
+        object.__setattr__(
+            self,
+            "learning_rate",
+            _validate_finite_float(
+                self.learning_rate,
+                "models.hist_gradient_boosting.learning_rate",
+                min_value=0.0,
+                strict_min=True,
+            ),
+        )
+        if self.max_depth is not None:
+            object.__setattr__(
+                self,
+                "max_depth",
+                _validate_int(
+                    self.max_depth,
+                    "models.hist_gradient_boosting.max_depth",
+                    min_value=1,
+                ),
+            )
+        object.__setattr__(
+            self,
+            "min_samples_leaf",
+            _validate_int(
+                self.min_samples_leaf,
+                "models.hist_gradient_boosting.min_samples_leaf",
+                min_value=1,
+            ),
+        )
+        object.__setattr__(
+            self,
+            "l2_regularization",
+            _validate_finite_float(
+                self.l2_regularization,
+                "models.hist_gradient_boosting.l2_regularization",
+                min_value=0.0,
+                strict_min=False,
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class ModelsConfig:
+    """Feature and hyperparameter configuration for learned models."""
+
+    random_state: int
+    calendar_features: tuple[str, ...]
+    lag_steps: tuple[int, ...]
+    ridge: RidgeConfig
+    hist_gradient_boosting: HistGradientBoostingConfig
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "random_state",
+            _validate_int(
+                self.random_state,
+                "models.random_state",
+                min_value=0,
+                max_value=2**32 - 1,
+            ),
+        )
+        object.__setattr__(
+            self,
+            "calendar_features",
+            _normalize_str_tuple(
+                self.calendar_features, "models.calendar_features"
+            ),
+        )
+        object.__setattr__(
+            self,
+            "lag_steps",
+            _normalize_positive_int_tuple(self.lag_steps, "models.lag_steps"),
+        )
+        if not isinstance(self.ridge, RidgeConfig):
+            raise ValueError("models.ridge must be a RidgeConfig instance")
+        if not isinstance(
+            self.hist_gradient_boosting, HistGradientBoostingConfig
+        ):
+            raise ValueError(
+                "models.hist_gradient_boosting must be a "
+                "HistGradientBoostingConfig instance"
+            )
+
+
+@dataclass(frozen=True)
 class PipelineConfig:
     """Top-level immutable configuration for the MetroCycle pipeline."""
 
     paths: PathsConfig
     data: DataContractConfig
     split: SplitConfig
+    models: ModelsConfig
     project_root: Path
 
     def __post_init__(self) -> None:
@@ -313,11 +529,39 @@ class PipelineConfig:
             raise ValueError("data must be a DataContractConfig instance")
         if not isinstance(self.split, SplitConfig):
             raise ValueError("split must be a SplitConfig instance")
+        if not isinstance(self.models, ModelsConfig):
+            raise ValueError("models must be a ModelsConfig instance")
         object.__setattr__(
             self,
             "project_root",
             _normalize_path(self.project_root, "project_root"),
         )
+
+        calendar_set = frozenset(self.models.calendar_features)
+        forbidden_cols = (
+            {self.data.date_column}
+            | frozenset(self.data.count_columns)
+            | frozenset(self.data.continuous_columns)
+            | frozenset(self.data.drop_columns)
+        )
+        overlap = sorted(calendar_set & forbidden_cols)
+        if overlap:
+            raise ValueError(
+                "models.calendar_features must not overlap data.date_column, "
+                "data.count_columns, data.continuous_columns, or "
+                f"data.drop_columns; overlapping column(s): {overlap}"
+            )
+
+        categorical_cols = frozenset(self.data.categorical_domains.keys()) | frozenset(
+            self.data.ordered_categorical_domains.keys()
+        )
+        unknown = sorted(calendar_set - categorical_cols)
+        if unknown:
+            raise ValueError(
+                "models.calendar_features must belong to data.categorical_domains "
+                "or data.ordered_categorical_domains; unknown column(s): "
+                f"{unknown}"
+            )
 
 
 def find_project_root(start_path: Path | None = None) -> Path:
@@ -336,15 +580,19 @@ def find_project_root(start_path: Path | None = None) -> Path:
     )
 
 
+def _require_mapping(value: object, section_name: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ValueError(
+            f"Config section {section_name!r} must be a mapping, "
+            f"got {type(value).__name__}"
+        )
+    return value
+
+
 def _require_section(raw_cfg: Mapping[str, Any], name: str) -> Mapping[str, Any]:
     if name not in raw_cfg:
         raise ValueError(f"Missing required config section: {name!r}")
-    section = raw_cfg[name]
-    if not isinstance(section, Mapping):
-        raise ValueError(
-            f"Config section {name!r} must be a mapping, got {type(section).__name__}"
-        )
-    return section
+    return _require_mapping(raw_cfg[name], name)
 
 
 def _require_sections(
@@ -413,10 +661,22 @@ def load_config(config_path: Path | str | None = None) -> PipelineConfig:
     paths_sec = sections["paths"]
     data_sec = sections["data"]
     split_sec = sections["split"]
+    models_sec = sections["models"]
 
     _require_keys(paths_sec, "paths", _REQUIRED_PATHS_KEYS)
     _require_keys(data_sec, "data", _REQUIRED_DATA_KEYS)
     _require_keys(split_sec, "split", _REQUIRED_SPLIT_KEYS)
+    _require_keys(models_sec, "models", _REQUIRED_MODELS_KEYS)
+
+    ridge_sec = _require_mapping(models_sec["ridge"], "models.ridge")
+    hgb_sec = _require_mapping(
+        models_sec["hist_gradient_boosting"],
+        "models.hist_gradient_boosting",
+    )
+    _require_keys(ridge_sec, "models.ridge", _REQUIRED_RIDGE_KEYS)
+    _require_keys(
+        hgb_sec, "models.hist_gradient_boosting", _REQUIRED_HGB_KEYS
+    )
 
     raw_day_str = _validate_non_empty_str(
         paths_sec["raw_day_csv"], "paths.raw_day_csv"
@@ -442,11 +702,27 @@ def load_config(config_path: Path | str | None = None) -> PipelineConfig:
         test_ratio=split_sec["test_ratio"],
         rounding_strategy=split_sec["rounding_strategy"],
     )
+    ridge_cfg = RidgeConfig(alpha=ridge_sec["alpha"])
+    hgb_cfg = HistGradientBoostingConfig(
+        max_iter=hgb_sec["max_iter"],
+        learning_rate=hgb_sec["learning_rate"],
+        max_depth=hgb_sec["max_depth"],
+        min_samples_leaf=hgb_sec["min_samples_leaf"],
+        l2_regularization=hgb_sec["l2_regularization"],
+    )
+    models_cfg = ModelsConfig(
+        random_state=models_sec["random_state"],
+        calendar_features=models_sec["calendar_features"],
+        lag_steps=models_sec["lag_steps"],
+        ridge=ridge_cfg,
+        hist_gradient_boosting=hgb_cfg,
+    )
 
     return PipelineConfig(
         paths=paths_cfg,
         data=data_cfg,
         split=split_cfg,
+        models=models_cfg,
         project_root=project_root,
     )
 
