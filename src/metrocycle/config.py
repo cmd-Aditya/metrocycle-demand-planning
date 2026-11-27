@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
@@ -12,18 +12,20 @@ from typing import Any, Literal
 import yaml
 
 __all__ = [
+    "CapacityConfig",
     "DataContractConfig",
     "HistGradientBoostingConfig",
     "ModelsConfig",
     "PathsConfig",
     "PipelineConfig",
     "RidgeConfig",
+    "ScenarioConfig",
     "SplitConfig",
     "find_project_root",
     "load_config",
 ]
 
-_REQUIRED_SECTIONS = ("paths", "data", "split", "models")
+_REQUIRED_SECTIONS = ("paths", "data", "split", "models", "capacity")
 _REQUIRED_PATHS_KEYS = ("raw_day_csv",)
 _REQUIRED_DATA_KEYS = (
     "date_column",
@@ -56,6 +58,15 @@ _REQUIRED_HGB_KEYS = (
     "min_samples_leaf",
     "l2_regularization",
 )
+_REQUIRED_CAPACITY_KEYS = (
+    "rounding_rule",
+    "negative_forecast_policy",
+    "min_units",
+    "scenarios",
+    "sensitivity_rentals_per_unit",
+)
+_REQUIRED_SCENARIO_NAMES = ("lower", "base", "higher")
+_REQUIRED_SCENARIO_KEYS = ("demand_multiplier", "rentals_per_unit")
 
 
 def _validate_non_empty_str(value: object, field_name: str) -> str:
@@ -168,6 +179,21 @@ def _normalize_positive_int_tuple(
         field_name,
         lambda item, label: _validate_int(item, label, min_value=1),
         type_label="positive integers",
+        allow_empty=False,
+    )
+
+
+def _normalize_positive_float_tuple(
+    values: object,
+    field_name: str,
+) -> tuple[float, ...]:
+    return _normalize_unique_tuple(
+        values,
+        field_name,
+        lambda item, label: _validate_finite_float(
+            item, label, min_value=0.0, strict_min=True
+        ),
+        type_label="positive numbers",
         allow_empty=False,
     )
 
@@ -513,6 +539,128 @@ class ModelsConfig:
 
 
 @dataclass(frozen=True)
+class ScenarioConfig:
+    """Demand multiplier and per-unit rental capacity for one scenario."""
+
+    demand_multiplier: float
+    rentals_per_unit: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "demand_multiplier",
+            _validate_finite_float(
+                self.demand_multiplier,
+                "capacity.scenarios.demand_multiplier",
+                min_value=0.0,
+                strict_min=True,
+            ),
+        )
+        object.__setattr__(
+            self,
+            "rentals_per_unit",
+            _validate_finite_float(
+                self.rentals_per_unit,
+                "capacity.scenarios.rentals_per_unit",
+                min_value=0.0,
+                strict_min=True,
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class CapacityConfig:
+    """Configuration for translating demand forecasts into unit capacity plans."""
+
+    scenarios: Mapping[str, ScenarioConfig]
+    rounding_rule: Literal["ceil"] = "ceil"
+    negative_forecast_policy: Literal["clamp_zero", "reject"] = "clamp_zero"
+    min_units: int = 0
+    sensitivity_rentals_per_unit: tuple[float, ...] = (200.0, 250.0, 300.0)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.rounding_rule, str) or self.rounding_rule != "ceil":
+            raise ValueError(
+                f"Unsupported capacity.rounding_rule {self.rounding_rule!r}; "
+                "expected 'ceil'"
+            )
+        if (
+            not isinstance(self.negative_forecast_policy, str)
+            or self.negative_forecast_policy not in ("clamp_zero", "reject")
+        ):
+            raise ValueError(
+                "Unsupported capacity.negative_forecast_policy "
+                f"{self.negative_forecast_policy!r}; expected 'clamp_zero' or 'reject'"
+            )
+        object.__setattr__(
+            self,
+            "min_units",
+            _validate_int(self.min_units, "capacity.min_units", min_value=0),
+        )
+        if not isinstance(self.scenarios, Mapping):
+            raise ValueError(
+                "capacity.scenarios must be a mapping, "
+                f"got {type(self.scenarios).__name__}"
+            )
+        missing = [
+            name for name in _REQUIRED_SCENARIO_NAMES if name not in self.scenarios
+        ]
+        if missing:
+            raise ValueError(
+                f"capacity.scenarios is missing required scenario(s): {missing}"
+            )
+        extra = sorted(
+            (k for k in self.scenarios if k not in _REQUIRED_SCENARIO_NAMES),
+            key=str,
+        )
+        if extra:
+            raise ValueError(
+                f"capacity.scenarios has unexpected scenario(s): {extra}"
+            )
+        frozen_scenarios: dict[str, ScenarioConfig] = {}
+        for name in _REQUIRED_SCENARIO_NAMES:
+            sc = self.scenarios[name]
+            if not isinstance(sc, ScenarioConfig):
+                raise ValueError(
+                    f"capacity.scenarios[{name!r}] must be a ScenarioConfig "
+                    f"instance, got {type(sc).__name__}"
+                )
+            frozen_scenarios[name] = sc
+        object.__setattr__(self, "scenarios", MappingProxyType(frozen_scenarios))
+        object.__setattr__(
+            self,
+            "sensitivity_rentals_per_unit",
+            _normalize_positive_float_tuple(
+                self.sensitivity_rentals_per_unit,
+                "capacity.sensitivity_rentals_per_unit",
+            ),
+        )
+
+
+def _default_capacity_config() -> CapacityConfig:
+    return CapacityConfig(
+        scenarios={
+            "lower": ScenarioConfig(
+                demand_multiplier=0.90,
+                rentals_per_unit=250.0,
+            ),
+            "base": ScenarioConfig(
+                demand_multiplier=1.00,
+                rentals_per_unit=250.0,
+            ),
+            "higher": ScenarioConfig(
+                demand_multiplier=1.10,
+                rentals_per_unit=250.0,
+            ),
+        },
+        rounding_rule="ceil",
+        negative_forecast_policy="clamp_zero",
+        min_units=0,
+        sensitivity_rentals_per_unit=(200.0, 250.0, 300.0),
+    )
+
+
+@dataclass(frozen=True)
 class PipelineConfig:
     """Top-level immutable configuration for the MetroCycle pipeline."""
 
@@ -521,6 +669,7 @@ class PipelineConfig:
     split: SplitConfig
     models: ModelsConfig
     project_root: Path
+    capacity: CapacityConfig = field(default_factory=_default_capacity_config)
 
     def __post_init__(self) -> None:
         if not isinstance(self.paths, PathsConfig):
@@ -531,6 +680,8 @@ class PipelineConfig:
             raise ValueError("split must be a SplitConfig instance")
         if not isinstance(self.models, ModelsConfig):
             raise ValueError("models must be a ModelsConfig instance")
+        if not isinstance(self.capacity, CapacityConfig):
+            raise ValueError("capacity must be a CapacityConfig instance")
         object.__setattr__(
             self,
             "project_root",
@@ -662,11 +813,13 @@ def load_config(config_path: Path | str | None = None) -> PipelineConfig:
     data_sec = sections["data"]
     split_sec = sections["split"]
     models_sec = sections["models"]
+    capacity_sec = sections["capacity"]
 
     _require_keys(paths_sec, "paths", _REQUIRED_PATHS_KEYS)
     _require_keys(data_sec, "data", _REQUIRED_DATA_KEYS)
     _require_keys(split_sec, "split", _REQUIRED_SPLIT_KEYS)
     _require_keys(models_sec, "models", _REQUIRED_MODELS_KEYS)
+    _require_keys(capacity_sec, "capacity", _REQUIRED_CAPACITY_KEYS)
 
     ridge_sec = _require_mapping(models_sec["ridge"], "models.ridge")
     hgb_sec = _require_mapping(
@@ -677,6 +830,23 @@ def load_config(config_path: Path | str | None = None) -> PipelineConfig:
     _require_keys(
         hgb_sec, "models.hist_gradient_boosting", _REQUIRED_HGB_KEYS
     )
+
+    scenarios_sec = _require_mapping(
+        capacity_sec["scenarios"], "capacity.scenarios"
+    )
+    _require_keys(scenarios_sec, "capacity.scenarios", _REQUIRED_SCENARIO_NAMES)
+    scenarios_map: dict[str, ScenarioConfig] = {}
+    for name in _REQUIRED_SCENARIO_NAMES:
+        sc_sec = _require_mapping(
+            scenarios_sec[name], f"capacity.scenarios.{name}"
+        )
+        _require_keys(
+            sc_sec, f"capacity.scenarios.{name}", _REQUIRED_SCENARIO_KEYS
+        )
+        scenarios_map[name] = ScenarioConfig(
+            demand_multiplier=sc_sec["demand_multiplier"],
+            rentals_per_unit=sc_sec["rentals_per_unit"],
+        )
 
     raw_day_str = _validate_non_empty_str(
         paths_sec["raw_day_csv"], "paths.raw_day_csv"
@@ -717,6 +887,13 @@ def load_config(config_path: Path | str | None = None) -> PipelineConfig:
         ridge=ridge_cfg,
         hist_gradient_boosting=hgb_cfg,
     )
+    capacity_cfg = CapacityConfig(
+        scenarios=scenarios_map,
+        rounding_rule=capacity_sec["rounding_rule"],
+        negative_forecast_policy=capacity_sec["negative_forecast_policy"],
+        min_units=capacity_sec["min_units"],
+        sensitivity_rentals_per_unit=capacity_sec["sensitivity_rentals_per_unit"],
+    )
 
     return PipelineConfig(
         paths=paths_cfg,
@@ -724,5 +901,6 @@ def load_config(config_path: Path | str | None = None) -> PipelineConfig:
         split=split_cfg,
         models=models_cfg,
         project_root=project_root,
+        capacity=capacity_cfg,
     )
 

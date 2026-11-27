@@ -53,3 +53,24 @@ models:
     min_samples_leaf: 20
     l2_regularization: 0.0
 
+# Capacity translation rules:
+# - lower / base / higher are demand scenarios (multiplier * clamped_demand)
+#   divided by each scenario's rentals_per_unit and rounded up via ceil().
+# - Higher rentals_per_unit means each unit absorbs more rentals (fewer units).
+# - Float64 demand is preserved prior to ceil() (eliminates v1 integer pre-rounding).
+capacity:
+  rounding_rule: "ceil"
+  negative_forecast_policy: "clamp_zero"
+  min_units: 0
+  scenarios:
+    lower:
+      demand_multiplier: 0.90
+      rentals_per_unit: 250.0
+    base:
+      demand_multiplier: 1.00
+      rentals_per_unit: 250.0
+    higher:
+      demand_multiplier: 1.10
+      rentals_per_unit: 250.0
+  sensitivity_rentals_per_unit: [200.0, 250.0, 300.0]
+
