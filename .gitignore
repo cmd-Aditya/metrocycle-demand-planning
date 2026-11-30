@@ -1,4 +1,5 @@
-data/raw/
+data/raw/*
+!data/raw/day.csv
 .venv/
 __pycache__/
 *.py[cod]
