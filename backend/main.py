@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 import os
+from pathlib import Path
+import tempfile
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, File, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BeforeValidator
 
 from backend.schemas import (
@@ -17,11 +20,23 @@ from backend.schemas import (
     HealthResponse,
     HorizonParam,
     ModelName,
+    ResetResponse,
     ScenarioName,
+    UploadErrorResponse,
+    UploadResponse,
 )
-from backend.service import MetroCycleService, get_cached_service
+from backend.service import (
+    MAX_UPLOAD_BYTES,
+    DatasetValidationError,
+    MetroCycleService,
+    get_active_service,
+    reset_active_service,
+    retrain_from_csv,
+)
+from metrocycle.config import load_config
 
 _DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
+_UPLOAD_CHUNK_BYTES = 64 * 1024
 
 
 def _parse_horizon_query(value: object) -> object:
@@ -56,24 +71,31 @@ def resolve_cors_settings() -> dict[str, Any]:
         "allow_origins": allow_origins,
         "allow_origin_regex": allow_origin_regex,
         "allow_credentials": False,
-        "allow_methods": ["GET", "OPTIONS"],
+        "allow_methods": ["GET", "POST", "OPTIONS"],
         "allow_headers": ["*"],
     }
 
 
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
-    """Pre-warm the cached MetroCycleService during application startup."""
-    fastapi_app.state.service = get_cached_service()
+    """Pre-warm the active MetroCycleService during application startup."""
+    fastapi_app.state.service = get_active_service()
     yield
 
 
 def _get_service(request: Request) -> MetroCycleService:
-    service = getattr(request.app.state, "service", None)
-    if service is None:
-        service = get_cached_service()
-        request.app.state.service = service
+    service = get_active_service()
+    request.app.state.service = service
     return service
+
+
+def _upload_error_response(
+    detail: str,
+    errors: Sequence[str] | None = None,
+) -> JSONResponse:
+    error_list = [detail] if not errors else list(errors)
+    payload = UploadErrorResponse(detail=detail, errors=error_list)
+    return JSONResponse(status_code=400, content=payload.model_dump())
 
 
 def create_app() -> FastAPI:
@@ -93,9 +115,14 @@ def create_app() -> FastAPI:
     def forecast(
         request: Request,
         horizon: HorizonQuery = 14,
+        scenario: Annotated[ScenarioName, Query()] = "base",
         model: Annotated[ModelName | None, Query()] = None,
     ) -> ForecastResponse:
-        return _get_service(request).get_forecast(horizon=horizon, model=model)
+        return _get_service(request).get_forecast(
+            horizon=horizon,
+            model=model,
+            scenario=scenario,
+        )
 
     @fastapi_app.get("/api/capacity", response_model=CapacityResponse)
     def capacity(
@@ -108,6 +135,95 @@ def create_app() -> FastAPI:
             horizon=horizon,
             scenario=scenario,
             model=model,
+        )
+
+    @fastapi_app.post(
+        "/api/upload",
+        response_model=UploadResponse,
+        responses={400: {"model": UploadErrorResponse}},
+    )
+    def upload(
+        request: Request,
+        file: Annotated[UploadFile, File(...)],
+    ) -> UploadResponse | JSONResponse:
+        raw_filename = (file.filename or "").strip()
+        if not raw_filename.lower().endswith(".csv"):
+            return _upload_error_response(
+                "Uploaded file must have a .csv extension."
+            )
+
+        sanitized_input = (file.filename or "upload.csv").replace("\\", "/")
+        display_name = Path(sanitized_input).name.strip() or "upload.csv"
+
+        total_bytes = 0
+        chunks: list[bytes] = []
+        try:
+            while True:
+                chunk = file.file.read(_UPLOAD_CHUNK_BYTES)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > MAX_UPLOAD_BYTES:
+                    max_mib = MAX_UPLOAD_BYTES // (1024 * 1024)
+                    return _upload_error_response(
+                        f"Uploaded CSV exceeds maximum size limit of {max_mib} MiB."
+                    )
+                chunks.append(chunk)
+        finally:
+            file.file.close()
+
+        if total_bytes == 0:
+            return _upload_error_response("Uploaded CSV file is empty.")
+
+        payload_bytes = b"".join(chunks)
+        cfg = load_config()
+        temp_dir = cfg.project_root / "data" / "interim"
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        temp_path: Path | None = None
+
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=temp_dir,
+                prefix="temp_upload_",
+                suffix=".csv",
+                delete=False,
+            ) as tmp_file:
+                temp_path = Path(tmp_file.name)
+                tmp_file.write(payload_bytes)
+
+            new_service, rows_loaded, date_start, date_end = retrain_from_csv(
+                temp_path, config=cfg
+            )
+        except DatasetValidationError as exc:
+            return _upload_error_response(str(exc), list(exc.errors))
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
+
+        request.app.state.service = new_service
+        return UploadResponse(
+            status="ok",
+            message=(
+                f"Loaded {rows_loaded} days ({date_start} to {date_end}) and "
+                f"retrained models (selected {new_service.selected_model})."
+            ),
+            filename=display_name,
+            rows_loaded=rows_loaded,
+            date_start=date_start,
+            date_end=date_end,
+            selected_model=new_service.selected_model,
+        )
+
+    @fastapi_app.post("/api/reset", response_model=ResetResponse)
+    def reset(request: Request) -> ResetResponse:
+        reset_active_service()
+        service = get_active_service()
+        request.app.state.service = service
+        return ResetResponse(
+            status="ok",
+            message="Reverted to the default MetroCycle sample dataset.",
+            selected_model=service.selected_model,
         )
 
     return fastapi_app

@@ -46,6 +46,7 @@ class ForecastResponse(BaseModel):
     model: ModelName
     selected_model: ModelName
     horizon: HorizonParam
+    scenario: ScenarioName = "base"
     historical: list[TimeSeriesPoint]
     forecast: list[TimeSeriesPoint]
     metrics: MetricsSummary
@@ -88,3 +89,36 @@ class CapacityResponse(BaseModel):
     scenario: ScenarioName
     rows: list[CapacityRow]
     summary: CapacitySummary
+
+
+class UploadResponse(BaseModel):
+    """Response payload returned after successful CSV validation and retraining."""
+
+    model_config = ConfigDict(frozen=True)
+
+    status: Literal["ok"] = "ok"
+    message: str
+    filename: str
+    rows_loaded: int
+    date_start: str
+    date_end: str
+    selected_model: ModelName
+
+
+class UploadErrorResponse(BaseModel):
+    """Structured HTTP 400 error payload for rejected CSV dataset uploads."""
+
+    model_config = ConfigDict(frozen=True)
+
+    detail: str
+    errors: list[str]
+
+
+class ResetResponse(BaseModel):
+    """Response payload returned after resetting to the default sample dataset."""
+
+    model_config = ConfigDict(frozen=True)
+
+    status: Literal["ok"] = "ok"
+    message: str
+    selected_model: ModelName

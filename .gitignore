@@ -1,8 +1,42 @@
-data/raw/*
-!data/raw/day.csv
-.venv/
+# Python
 __pycache__/
 *.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.env
+.env.*
+*.egg-info/
+dist/
 .pytest_cache/
 .ruff_cache/
-*.egg-info/
+
+# Node / Next.js / Frontend
+node_modules/
+frontend/node_modules/
+.next/
+frontend/.next/
+build/
+out/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+
+# Local ML model artifacts
+*.pkl
+*.joblib
+*.onnx
+*.h5
+
+# Large datasets & temporary uploads (keep committed sample dataset)
+*.csv
+data/raw/*
+data/interim/
+data/temp_upload*.csv
+!data/raw/day.csv
+!data/sample_data.csv
