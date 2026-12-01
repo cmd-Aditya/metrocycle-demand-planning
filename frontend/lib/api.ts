@@ -85,6 +85,22 @@ export interface CapacityParams {
   model?: ModelOption;
 }
 
+export interface UploadResponse {
+  status: "ok";
+  message: string;
+  filename: string;
+  rows_loaded: number;
+  date_start: string;
+  date_end: string;
+  selected_model: ModelOption;
+}
+
+export interface ResetResponse {
+  status: "ok";
+  message: string;
+  selected_model: ModelOption;
+}
+
 export interface IsoDateParts {
   year: number;
   monthIndex: number;
@@ -117,16 +133,23 @@ export class ApiError extends Error {
   readonly status: number;
   readonly endpoint: string;
   readonly detail?: string;
+  readonly errors?: string[];
 
   constructor(
     message: string,
-    options: { status: number; endpoint: string; detail?: string },
+    options: {
+      status: number;
+      endpoint: string;
+      detail?: string;
+      errors?: string[];
+    },
   ) {
     super(message);
     this.name = "ApiError";
     this.status = options.status;
     this.endpoint = options.endpoint;
     this.detail = options.detail;
+    this.errors = options.errors;
     Object.setPrototypeOf(this, ApiError.prototype);
   }
 }
@@ -370,34 +393,83 @@ function parseCapacityResponse(
   };
 }
 
-async function extractErrorDetail(
+function parseUploadResponse(raw: unknown, endpoint: string): UploadResponse {
+  const obj = readRecord(raw, endpoint, "upload payload");
+  if (obj.status !== "ok") {
+    throw invalidResponse(endpoint, 'expected { status: "ok" }', "status");
+  }
+  return {
+    status: "ok",
+    message: readString(obj, "message", endpoint),
+    filename: readString(obj, "filename", endpoint),
+    rows_loaded: readInteger(obj, "rows_loaded", endpoint),
+    date_start: readString(obj, "date_start", endpoint),
+    date_end: readString(obj, "date_end", endpoint),
+    selected_model: readModel(obj, "selected_model", endpoint),
+  };
+}
+
+function parseResetResponse(raw: unknown, endpoint: string): ResetResponse {
+  const obj = readRecord(raw, endpoint, "reset payload");
+  if (obj.status !== "ok") {
+    throw invalidResponse(endpoint, 'expected { status: "ok" }', "status");
+  }
+  return {
+    status: "ok",
+    message: readString(obj, "message", endpoint),
+    selected_model: readModel(obj, "selected_model", endpoint),
+  };
+}
+
+interface ExtractedErrorPayload {
+  detail?: string;
+  errors?: string[];
+}
+
+async function extractErrorPayload(
   response: Response,
-): Promise<string | undefined> {
+): Promise<ExtractedErrorPayload> {
   try {
     const body: unknown = await response.json();
-    if (
-      typeof body === "object" &&
-      body !== null &&
-      !Array.isArray(body) &&
-      "detail" in body
-    ) {
-      const detail = (body as Record<string, unknown>).detail;
-      if (typeof detail === "string") {
-        return detail;
+    if (typeof body === "object" && body !== null && !Array.isArray(body)) {
+      const record = body as Record<string, unknown>;
+      let detail: string | undefined;
+      if ("detail" in record) {
+        if (typeof record.detail === "string") {
+          detail = record.detail;
+        } else if (record.detail !== undefined) {
+          detail = JSON.stringify(record.detail);
+        }
       }
-      if (detail !== undefined) {
-        return JSON.stringify(detail);
+
+      let errors: string[] | undefined;
+      if (Array.isArray(record.errors)) {
+        const cleaned = record.errors.filter(
+          (item): item is string =>
+            typeof item === "string" && item.trim().length > 0,
+        );
+        if (cleaned.length > 0) {
+          errors = cleaned;
+        }
+      }
+
+      if (detail !== undefined || errors !== undefined) {
+        return {
+          detail: detail ?? (response.statusText || undefined),
+          errors,
+        };
       }
     }
   } catch {
     // Non-JSON error bodies fall back to status text.
   }
-  return response.statusText || undefined;
+  return { detail: response.statusText || undefined };
 }
 
 async function requestJson<T>(
   endpointPath: string,
   parser: (raw: unknown, endpoint: string) => T,
+  init?: RequestInit,
   signal?: AbortSignal,
 ): Promise<T> {
   const baseUrl = getApiBaseUrl();
@@ -407,8 +479,10 @@ async function requestJson<T>(
   try {
     response = await fetch(url, {
       method: "GET",
+      ...init,
       headers: {
         Accept: "application/json",
+        ...(init?.headers ?? {}),
       },
       signal,
     });
@@ -425,11 +499,11 @@ async function requestJson<T>(
   }
 
   if (!response.ok) {
-    const detail = await extractErrorDetail(response);
+    const { detail, errors } = await extractErrorPayload(response);
     const suffix = detail ? `: ${detail}` : "";
     throw new ApiError(
       `API request failed with HTTP ${response.status}${suffix}`,
-      { status: response.status, endpoint: endpointPath, detail },
+      { status: response.status, endpoint: endpointPath, detail, errors },
     );
   }
 
@@ -453,7 +527,7 @@ async function requestJson<T>(
 }
 
 export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  return requestJson("/api/health", parseHealthResponse, signal);
+  return requestJson("/api/health", parseHealthResponse, undefined, signal);
 }
 
 export function fetchForecast(
@@ -472,6 +546,7 @@ export function fetchForecast(
   return requestJson(
     `/api/forecast?${query.toString()}`,
     parseForecastResponse,
+    undefined,
     signal,
   );
 }
@@ -490,6 +565,35 @@ export function fetchCapacity(
   return requestJson(
     `/api/capacity?${query.toString()}`,
     parseCapacityResponse,
+    undefined,
+    signal,
+  );
+}
+
+export function uploadDataset(
+  file: File,
+  signal?: AbortSignal,
+): Promise<UploadResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return requestJson(
+    "/api/upload",
+    parseUploadResponse,
+    {
+      method: "POST",
+      body: formData,
+    },
+    signal,
+  );
+}
+
+export function resetDataset(signal?: AbortSignal): Promise<ResetResponse> {
+  return requestJson(
+    "/api/reset",
+    parseResetResponse,
+    {
+      method: "POST",
+    },
     signal,
   );
 }

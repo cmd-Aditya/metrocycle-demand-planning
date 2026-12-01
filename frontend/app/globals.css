@@ -3,12 +3,15 @@
 @tailwind utilities;
 
 :root {
-  --mc-ground: #f6f6f4;
-  --mc-surface: #ffffff;
-  --mc-ink: #141416;
-  --mc-muted: #52525b;
-  --mc-accent: #1d4ed8;
-  --mc-hairline: rgba(20, 20, 22, 0.1);
+  --pf-primary: #E65C00;
+  --pf-primary-hover: #CC5200;
+  --pf-secondary: #FDFBF7;
+  --pf-accent: #FFB380;
+  --pf-background: #FDFBF7;
+  --pf-surface: #F7F4EB;
+  --pf-text-primary: #111827;
+  --pf-text-secondary: #4B5563;
+  --pf-border: #E5E7EB;
 }
 
 *,
@@ -20,12 +23,14 @@
 html,
 body {
   margin: 0;
-  background-color: var(--mc-ground);
-  color: var(--mc-ink);
+  background-color: var(--pf-background);
+  color: var(--pf-text-primary);
+  font-size: 16px;
+  line-height: 1.6;
 }
 
 :focus-visible {
-  outline: 2px solid var(--mc-accent);
+  outline: 2px solid #E65C00;
   outline-offset: 2px;
 }
 
@@ -38,10 +43,10 @@ body {
   align-items: center;
   min-height: 44px;
   padding: 10px 16px;
-  background-color: var(--mc-surface);
-  color: var(--mc-ink);
-  border: 1px solid var(--mc-hairline);
-  border-radius: 6px;
+  background-color: var(--pf-surface);
+  color: var(--pf-text-primary);
+  border: 1px solid var(--pf-border);
+  border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
   text-decoration: none;
@@ -55,6 +60,59 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes pf-logo-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes pf-masked-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pf-track-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scaleX(0.38);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(0.72);
+  }
+}
+
+.pf-logo-pulse {
+  animation: pf-logo-pulse 2.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.pf-masked-reveal {
+  animation: pf-masked-reveal 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pf-masked-reveal-delayed {
+  animation: pf-masked-reveal 480ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.pf-track-pulse {
+  animation: pf-track-pulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-origin: left center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -62,5 +120,14 @@ body {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .pf-logo-pulse,
+  .pf-masked-reveal,
+  .pf-masked-reveal-delayed,
+  .pf-track-pulse {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

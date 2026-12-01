@@ -45,16 +45,16 @@ export default function CapacityTable({
   return (
     <section
       aria-labelledby="capacity-heading"
-      className="bg-surface border border-black/10 rounded-lg overflow-hidden"
+      className="bg-surface border border-border rounded-card shadow-card overflow-hidden"
     >
-      <div className="px-5 py-4 border-b border-black/10 flex flex-wrap items-baseline justify-between gap-2">
+      <div className="px-6 py-4 border-b border-border flex flex-wrap items-center justify-between gap-2">
         <h2
           id="capacity-heading"
-          className="text-[16px] font-semibold text-ink"
+          className="text-body-md font-semibold text-text-primary"
         >
           Daily capacity plan
         </h2>
-        <span className="text-[13px] text-muted tabular-nums">
+        <span className="inline-flex items-center px-3 py-1 rounded-pill bg-accent/25 border border-primary/20 font-mono text-label-md uppercase tracking-wider text-text-primary tabular-nums">
           {horizon}-day horizon · {SCENARIO_LABELS[scenario]}
         </span>
       </div>
@@ -62,22 +62,22 @@ export default function CapacityTable({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left">
           <thead>
-            <tr className="border-b border-black/10 bg-ground/60">
+            <tr className="border-b border-border bg-background/80">
               <th
                 scope="col"
-                className="py-3 px-5 text-[13px] font-medium text-muted"
+                className="py-3 px-6 font-mono text-label-md uppercase tracking-wider text-text-secondary"
               >
                 Date
               </th>
               <th
                 scope="col"
-                className="py-3 px-5 text-[13px] font-medium text-muted text-right"
+                className="py-3 px-6 font-mono text-label-md uppercase tracking-wider text-text-secondary text-right"
               >
                 Forecast Demand
               </th>
               <th
                 scope="col"
-                className="py-3 px-5 text-[13px] font-medium text-muted text-right"
+                className="py-3 px-6 font-mono text-label-md uppercase tracking-wider text-text-secondary text-right"
               >
                 Units Required
               </th>
@@ -89,16 +89,16 @@ export default function CapacityTable({
               Array.from({ length: 7 }, (_, index) => (
                 <tr
                   key={index}
-                  className="border-b border-black/10 last:border-b-0"
+                  className="border-b border-border last:border-b-0"
                 >
-                  <td className="py-3.5 px-5">
-                    <div className="h-4 w-32 rounded bg-black/[0.06]" />
+                  <td className="py-3.5 px-6">
+                    <div className="h-4 w-32 rounded-control bg-text-secondary/15" />
                   </td>
-                  <td className="py-3.5 px-5">
-                    <div className="ml-auto h-4 w-20 rounded bg-black/[0.06]" />
+                  <td className="py-3.5 px-6">
+                    <div className="ml-auto h-4 w-20 rounded-control bg-text-secondary/15" />
                   </td>
-                  <td className="py-3.5 px-5">
-                    <div className="ml-auto h-4 w-12 rounded bg-black/[0.06]" />
+                  <td className="py-3.5 px-6">
+                    <div className="ml-auto h-4 w-12 rounded-control bg-text-secondary/15" />
                   </td>
                 </tr>
               ))
@@ -106,7 +106,7 @@ export default function CapacityTable({
               <tr>
                 <td
                   colSpan={3}
-                  className="py-8 px-5 text-center text-[14px] text-muted"
+                  className="py-8 px-6 text-center text-[14px] text-text-secondary"
                 >
                   No capacity plan rows available.
                 </td>
@@ -117,19 +117,21 @@ export default function CapacityTable({
                 return (
                   <tr
                     key={row.date}
-                    className="border-b border-black/10 last:border-b-0 hover:bg-black/[0.02] transition-colors"
+                    className="border-b border-border last:border-b-0 hover:bg-accent/15 transition-colors"
                   >
-                    <td className="py-3 px-5 text-[14px] text-ink tabular-nums whitespace-nowrap">
+                    <td className="py-3 px-6 font-mono text-[13px] text-text-primary tabular-nums whitespace-nowrap">
                       {row.date}
                       {weekday ? (
-                        <span className="text-muted"> ({weekday})</span>
+                        <span className="text-text-secondary"> ({weekday})</span>
                       ) : null}
                     </td>
-                    <td className="py-3 px-5 text-[14px] text-ink tabular-nums text-right whitespace-nowrap">
+                    <td className="py-3 px-6 font-mono text-[13px] text-text-primary tabular-nums text-right whitespace-nowrap">
                       {formatDemand(row.forecast_demand)}
                     </td>
-                    <td className="py-3 px-5 text-[14px] font-medium text-ink tabular-nums text-right whitespace-nowrap">
-                      {row.units_required.toLocaleString("en-US")}
+                    <td className="py-3 px-6 font-mono text-[13px] font-semibold text-text-primary tabular-nums text-right whitespace-nowrap">
+                      <span className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-0.5 rounded-pill bg-background border border-border text-text-primary">
+                        {row.units_required.toLocaleString("en-US")}
+                      </span>
                     </td>
                   </tr>
                 );
@@ -143,41 +145,45 @@ export default function CapacityTable({
         <div
           aria-busy="true"
           aria-label="Loading capacity summary"
-          className="border-t border-black/10 bg-ground px-5 py-4 grid grid-cols-1 sm:grid-cols-3 gap-4"
+          className="border-t border-border bg-background px-6 py-5 grid grid-cols-1 sm:grid-cols-3 gap-4"
         >
           {[0, 1, 2].map((index) => (
             <div key={index} className="space-y-1.5">
-              <div className="h-3.5 w-24 rounded bg-black/[0.06]" />
-              <div className="h-5 w-16 rounded bg-black/[0.08]" />
+              <div className="h-3.5 w-24 rounded-control bg-text-secondary/10" />
+              <div className="h-5 w-16 rounded-control bg-text-secondary/15" />
             </div>
           ))}
         </div>
       ) : summary ? (
-        <div className="border-t border-black/10 bg-ground px-5 py-4 space-y-3">
+        <div className="border-t border-border bg-background px-6 py-5 space-y-3">
           <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <dt className="text-[13px] font-medium text-muted">Total Units</dt>
-              <dd className="mt-0.5 text-[20px] font-semibold text-ink tabular-nums">
+              <dt className="font-mono text-label-md uppercase tracking-wider text-text-secondary">
+                Total Units
+              </dt>
+              <dd className="mt-1 font-mono text-[20px] font-semibold text-text-primary tabular-nums">
                 {summary.total_units.toLocaleString("en-US")}
               </dd>
             </div>
             <div>
-              <dt className="text-[13px] font-medium text-muted">Peak Units</dt>
-              <dd className="mt-0.5 text-[20px] font-semibold text-ink tabular-nums">
+              <dt className="font-mono text-label-md uppercase tracking-wider text-text-secondary">
+                Peak Units
+              </dt>
+              <dd className="mt-1 font-mono text-[20px] font-semibold text-primary tabular-nums">
                 {summary.peak_units.toLocaleString("en-US")}
               </dd>
             </div>
             <div>
-              <dt className="text-[13px] font-medium text-muted">
+              <dt className="font-mono text-label-md uppercase tracking-wider text-text-secondary">
                 Mean Units/Day
               </dt>
-              <dd className="mt-0.5 text-[20px] font-semibold text-ink tabular-nums">
+              <dd className="mt-1 font-mono text-[20px] font-semibold text-text-primary tabular-nums">
                 {summary.mean_units.toFixed(1)}
               </dd>
             </div>
           </dl>
 
-          <div className="pt-2.5 border-t border-black/10 flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted tabular-nums">
+          <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2 font-mono text-label-md text-text-secondary tabular-nums">
             <span>
               Scenario: {SCENARIO_LABELS[summary.scenario]} (
               {summary.demand_multiplier.toFixed(2)}x demand)

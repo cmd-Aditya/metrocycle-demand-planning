@@ -107,33 +107,35 @@ function CustomTooltip({ active, payload, label, scenario }: CustomTooltipProps)
     : String(label ?? "");
 
   return (
-    <div className="bg-surface border border-black/10 rounded-md px-3.5 py-2.5 text-[13px]">
-      <p className="font-medium text-ink tabular-nums mb-1.5">{dateText}</p>
+    <div className="bg-background border border-border rounded-control px-3.5 py-2.5 text-[13px] shadow-sm">
+      <p className="font-mono text-xs font-semibold text-text-primary tabular-nums mb-1.5">
+        {dateText}
+      </p>
       <div className="space-y-1">
         {historicalValue !== null ? (
           <div className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-2 text-muted">
+            <span className="flex items-center gap-2 text-text-secondary">
               <span
                 aria-hidden="true"
-                className="inline-block w-2.5 h-0.5 bg-muted"
+                className="inline-block w-2.5 h-0.5 bg-text-secondary"
               />
               Historical
             </span>
-            <span className="font-medium text-ink tabular-nums">
+            <span className="font-mono font-medium text-text-primary tabular-nums">
               {Math.round(historicalValue).toLocaleString("en-US")} rentals
             </span>
           </div>
         ) : null}
         {forecastValue !== null ? (
           <div className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-2 text-muted">
+            <span className="flex items-center gap-2 text-text-secondary">
               <span
                 aria-hidden="true"
-                className="inline-block w-2.5 h-0.5 bg-accent"
+                className="inline-block w-2.5 h-0.5 bg-primary"
               />
               Forecast · {SCENARIO_LABELS[scenario]}
             </span>
-            <span className="font-medium text-ink tabular-nums">
+            <span className="font-mono font-medium text-text-primary tabular-nums">
               {Math.round(forecastValue).toLocaleString("en-US")} rentals
             </span>
           </div>
@@ -210,14 +212,17 @@ export default function Chart({
   return (
     <section
       aria-labelledby="chart-heading"
-      className="bg-surface border border-black/10 rounded-lg"
+      className="bg-surface border border-border rounded-card shadow-card overflow-hidden"
     >
-      <div className="px-5 py-4 border-b border-black/10 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-6 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="chart-heading" className="text-[16px] font-semibold text-ink">
+          <h2
+            id="chart-heading"
+            className="text-[16px] font-semibold text-text-primary"
+          >
             Daily rental demand · {MODEL_LABELS[model]}
           </h2>
-          <p className="text-[13px] text-muted tabular-nums mt-0.5">
+          <p className="text-[13px] text-text-secondary tabular-nums mt-0.5">
             Last {historical.length || 60} days observed and {horizon}-day
             forward projection ({SCENARIO_TITLES[scenario]} scenario)
           </p>
@@ -225,39 +230,39 @@ export default function Chart({
 
         <div
           aria-label="Chart legend"
-          className="flex flex-wrap items-center gap-4 text-[13px] text-muted tabular-nums"
+          className="flex flex-wrap items-center gap-4 font-mono text-xs text-text-secondary tabular-nums"
         >
           <span className="inline-flex items-center gap-2">
             <span
               aria-hidden="true"
-              className="inline-block w-4 h-0.5 bg-muted"
+              className="inline-block w-4 h-0.5 bg-text-secondary"
             />
             Historical
           </span>
           <span className="inline-flex items-center gap-2">
             <span
               aria-hidden="true"
-              className="inline-block w-4 h-0.5 bg-accent"
+              className="inline-block w-4 h-0.5 bg-primary"
             />
             Forecast ({horizon}d) · {SCENARIO_LABELS[scenario]}
           </span>
         </div>
       </div>
 
-      <div className="p-4 sm:p-5">
+      <div className="p-6">
         {loading ? (
           <div
             aria-busy="true"
             aria-label="Loading demand chart"
-            className="h-[360px] w-full rounded bg-black/[0.04] flex flex-col justify-between p-6"
+            className="h-[360px] w-full rounded-control bg-background/70 border border-border flex flex-col justify-between p-6"
           >
-            <div className="h-px w-full bg-black/[0.06]" />
-            <div className="h-px w-full bg-black/[0.06]" />
-            <div className="h-px w-full bg-black/[0.06]" />
-            <div className="h-px w-full bg-black/[0.06]" />
+            <div className="h-px w-full bg-border" />
+            <div className="h-px w-full bg-border" />
+            <div className="h-px w-full bg-border" />
+            <div className="h-px w-full bg-border" />
           </div>
         ) : chartData.length === 0 ? (
-          <div className="h-[360px] w-full flex items-center justify-center text-[14px] text-muted">
+          <div className="h-[360px] w-full flex items-center justify-center text-[14px] text-text-secondary">
             No demand series available for the selected model.
           </div>
         ) : (
@@ -267,16 +272,17 @@ export default function Chart({
                 data={chartData}
                 margin={{ top: 20, right: 16, left: 4, bottom: 8 }}
               >
-                <CartesianGrid
-                  stroke="rgba(20, 20, 22, 0.08)"
-                  vertical={false}
-                />
+                <CartesianGrid stroke="#E5E7EB" vertical={false} />
                 <XAxis
                   dataKey="date"
                   tickFormatter={formatAxisDate}
                   minTickGap={48}
-                  tick={{ fill: "#52525b", fontSize: 13 }}
-                  axisLine={{ stroke: "rgba(20, 20, 22, 0.14)" }}
+                  tick={{
+                    fill: "#4B5563",
+                    fontSize: 12,
+                    fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace",
+                  }}
+                  axisLine={{ stroke: "#E5E7EB" }}
                   tickLine={false}
                   dy={6}
                 />
@@ -286,7 +292,11 @@ export default function Chart({
                   tickFormatter={(value: number) =>
                     Math.round(value).toLocaleString("en-US")
                   }
-                  tick={{ fill: "#52525b", fontSize: 13 }}
+                  tick={{
+                    fill: "#4B5563",
+                    fontSize: 12,
+                    fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace",
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -303,13 +313,15 @@ export default function Chart({
                 {firstForecastDate ? (
                   <ReferenceLine
                     x={firstForecastDate}
-                    stroke="rgba(20, 20, 22, 0.28)"
+                    stroke="#9CA3AF"
                     strokeDasharray="4 4"
                     label={{
                       value: "Forecast start",
                       position: "insideTopLeft",
-                      fill: "#52525b",
-                      fontSize: 13,
+                      fill: "#4B5563",
+                      fontSize: 12,
+                      fontFamily:
+                        "var(--font-jetbrains-mono), ui-monospace, monospace",
                       offset: 8,
                     }}
                   />
@@ -318,10 +330,10 @@ export default function Chart({
                   type="monotone"
                   dataKey="historical"
                   name="Historical"
-                  stroke="#52525b"
+                  stroke="#4B5563"
                   strokeWidth={2}
                   dot={false}
-                  activeDot={{ r: 4, fill: "#52525b", strokeWidth: 0 }}
+                  activeDot={{ r: 4, fill: "#4B5563", strokeWidth: 0 }}
                   connectNulls={false}
                   isAnimationActive={false}
                 />
@@ -329,10 +341,15 @@ export default function Chart({
                   type="monotone"
                   dataKey="forecast"
                   name={`Forecast (${SCENARIO_LABELS[scenario]})`}
-                  stroke="#1d4ed8"
+                  stroke="#E65C00"
                   strokeWidth={2.5}
                   dot={false}
-                  activeDot={{ r: 4, fill: "#1d4ed8", strokeWidth: 0 }}
+                  activeDot={{
+                    r: 5,
+                    fill: "#E65C00",
+                    stroke: "#FFB380",
+                    strokeWidth: 2,
+                  }}
                   connectNulls={false}
                   isAnimationActive={false}
                 />
